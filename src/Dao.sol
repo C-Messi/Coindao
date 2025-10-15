@@ -4,7 +4,7 @@ pragma solidity ^0.8.0;
 import {IERC20} from "./interfaces/IERC20.sol";
 
 contract DAO {
-	IERC20 immutable token;
+	IERC20 public immutable token;
 	uint256 public proposalId;
 	uint256 public proposalRatio;
 	uint256 public proposalVoteNum;
@@ -91,6 +91,11 @@ contract DAO {
 		size=ed-st;
 	}
 
+	function getProposalState(uint256 id) public view returns(uint256 state){
+		require(id<allProposal.length);
+		state=uint(allProposal[id].state);
+	} 
+
 	function setProposalRatio(uint256 _proposalRatio) internal  {
 		proposalRatio=_proposalRatio;
 	}
@@ -163,7 +168,9 @@ contract DAO {
 		else 
 			allvote.waiver+=num;
 
-		token.transferFrom(msg.sender, address(this), num);
+		bool suc=token.transferFrom(msg.sender, address(this), num);
+		if(!suc)
+			revert();
 	}
 
 	function getVoteData(uint256 id) public view returns(uint256 total,uint256 accept,uint256 reject,uint256 waiver){
@@ -186,8 +193,12 @@ contract DAO {
 
 		require(vote.amount>0);
 
-		token.transfer(msg.sender, vote.amount);
+		uint256 amount=vote.amount;
 		vote.amount=0;
+
+		bool suc=token.transfer(msg.sender, amount);
+		if(!suc)
+			revert();
 	}
 
 	function endVoting() internal returns(bool isSuc) {
