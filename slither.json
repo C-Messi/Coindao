@@ -1,0 +1,23 @@
+{
+  "exclude": [
+    "test", 
+    "migrations",
+	"lib"
+  ],
+  "solc": {
+    "version": "0.8.22",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    }
+  },
+  "checkers": [
+    "all",
+    "reentrancy",
+    "uninitialized-state",
+    "uninitialized-local",
+    "assert",
+    "arithmetic",
+    "visibility"
+  ]
+}
