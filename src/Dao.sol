@@ -1,13 +1,13 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
 import {IERC20} from "./interfaces/IERC20.sol";
 
 contract DAO {
 	IERC20 immutable token;
-	uint256 proposalId;
-	uint256 proposalRatio;
-	uint256 proposalVoteNum;
+	uint256 public proposalId;
+	uint256 public proposalRatio;
+	uint256 public proposalVoteNum;
 
 	// 提案处理队列,按顺序处理
 	mapping(uint256 index => uint256) queue;
@@ -15,7 +15,7 @@ contract DAO {
 	uint256 st;
 	uint256 ed;
 
-	State nowStage;
+	State public nowStage;
 
 	enum ProposalType{
 		ParamsChange,
@@ -39,7 +39,7 @@ contract DAO {
 		ProposalType protype;
 		uint256 start;
 		uint256 end;
-		bytes operation;
+		uint256 operation;
 		// 流程需要用到部分
 		uint256 id;
 		State state;
@@ -57,10 +57,11 @@ contract DAO {
 		uint256 accept;
 		uint256 reject;
 		uint256 waiver;
-		mapping(address => Vote) check;
+		
 	}
 
 	mapping(uint256 => AllVote) VoteData;
+    mapping(uint256 => mapping(address => Vote)) check;
 
 	enum VoteType{
 		Accept,
@@ -90,11 +91,11 @@ contract DAO {
 		size=ed-st;
 	}
 
-	function setProposalRatio(uint256 _proposalRatio) internal {
+	function setProposalRatio(uint256 _proposalRatio) internal  {
 		proposalRatio=_proposalRatio;
 	}
 
-	function createProposal(string memory _title,string memory _description,ProposalType _protype,uint256 _end,bytes memory _operation) external NeedProposalRatio() returns(uint256) {
+	function createProposal(string memory _title,string memory _description,ProposalType _protype,uint256 _end,uint256 _operation) external NeedProposalRatio() returns(uint256) {
 		Proposal memory _proposal=Proposal({
 			title:_title,
 			description:_description,
@@ -116,11 +117,12 @@ contract DAO {
 
 	function startVoting() internal returns(bool) {
 		uint256 nowtime=block.timestamp;
+        Proposal storage _proposal;
 		// clear expire
 		while(st<ed){
-			Proposal memory _proposal=allProposal[queue[st]];
+			_proposal=allProposal[queue[st]];
 			// find first unexpired
-			if(_proposal.end>nowtime && _proposal == State.Ready)
+			if(_proposal.end>nowtime && _proposal.state == State.Ready)
 				break;
 			// record
 			_proposal.state=State.Expire;
@@ -131,7 +133,7 @@ contract DAO {
 		if(getProposalNumInQueue()<=0)
 			return false;
 		
-		Proposal memory _proposal=allProposal[queue[st]];
+		_proposal=allProposal[queue[st]];
 		_proposal.state=State.Voting;
 		return true;
 	}
@@ -144,8 +146,8 @@ contract DAO {
 		require(num>0 && token.balanceOf(msg.sender)>=num,"You don't have sufficient VoteCoin");
 
 		Proposal memory proposal=allProposal[queue[st]];
-		AllVote memory allvote=VoteData[proposal.id];
-		Vote memory vote=allvote.check[msg.sender];
+		AllVote storage allvote=VoteData[proposal.id];
+		Vote storage vote=check[proposal.id][msg.sender];
 
 		require(vote.amount == 0,"you have voted already");
 
@@ -165,7 +167,11 @@ contract DAO {
 	}
 
 	function getVoteData(uint256 id) public view returns(uint256 total,uint256 accept,uint256 reject,uint256 waiver){
-		AllVote allvote=VoteData[id];
+		require( id < allProposal.length,"Not exist");
+		require(allProposal[id].state != State.Ready);
+		require(allProposal[id].state != State.Expire);
+
+		AllVote memory allvote=VoteData[id];
 
 		total=allvote.total;
 		accept=allvote.accept;
@@ -176,8 +182,7 @@ contract DAO {
 	function withdrawVote(uint256 id) external {
 		require(allProposal[id].state != State.Voting);
 
-		AllVote memory allvote=VoteData[id];
-		Vote memory vote=allvote.check[msg.sender];
+		Vote storage vote=check[id][msg.sender];
 
 		require(vote.amount>0);
 
@@ -194,7 +199,7 @@ contract DAO {
 
 		// 如果可以结束,判断成功还是失败
 		isSuc=true;
-		Proposal memory proposal=allProposal[queue[st]];
+		Proposal storage proposal=allProposal[queue[st]];
 		AllVote memory allvote=VoteData[proposal.id];
 
 		// case1, >=10%总票权
@@ -218,10 +223,10 @@ contract DAO {
 
 		require(allProposal[queue[st]].state==State.VoteSuc || allProposal[queue[st]].state==State.VoteFail,"No voting state");
 
-		Proposal memory proposal=allProposal[queue[st]];
+		Proposal storage proposal=allProposal[queue[st]];
 		if( proposal.state == State.VoteSuc ){
 			// 设置值
-			(bool success, )=address(this).call(proposal.operation);// abi处理过的
+		    setProposalRatio(proposal.operation);
 		}
 
 		// 提案处理结束,移出队列
@@ -251,5 +256,8 @@ contract DAO {
 		}
 	}
 
+    function getTimeStamp() external  view returns(uint256) {
+        return block.timestamp;
+    }
 
 }
